@@ -1,0 +1,1 @@
+- [PDFKit esbuild external](pdfkit-esbuild-external.md) — pdfkit must be marked external in build.mjs or fontkit's @swc/helpers dep breaks at runtime

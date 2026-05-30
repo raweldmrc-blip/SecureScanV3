@@ -11,6 +11,7 @@ import {
 } from "./middlewares/clerkProxyMiddleware";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { initScheduler } from "./lib/scheduler";
 
 const app: Express = express();
 
@@ -51,5 +52,7 @@ app.use(
 );
 
 app.use("/api", router);
+
+initScheduler();
 
 export default app;

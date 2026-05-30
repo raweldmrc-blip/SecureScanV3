@@ -27,6 +27,8 @@ export const ListSitesResponseItem = zod.object({
   "verifiedAt": zod.string().nullish(),
   "latestScore": zod.number().nullish(),
   "lastScannedAt": zod.string().nullish(),
+  "autoScanEnabled": zod.boolean(),
+  "scanIntervalHours": zod.number(),
   "createdAt": zod.string()
 })
 export const ListSitesResponse = zod.array(ListSitesResponseItem)
@@ -59,6 +61,35 @@ export const GetSiteResponse = zod.object({
   "verifiedAt": zod.string().nullish(),
   "latestScore": zod.number().nullish(),
   "lastScannedAt": zod.string().nullish(),
+  "autoScanEnabled": zod.boolean(),
+  "scanIntervalHours": zod.number(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Update site settings
+ */
+export const UpdateSiteParams = zod.object({
+  "siteId": zod.coerce.number()
+})
+
+export const UpdateSiteBody = zod.object({
+  "label": zod.string().optional(),
+  "autoScanEnabled": zod.boolean().optional(),
+  "scanIntervalHours": zod.union([zod.literal(6),zod.literal(12),zod.literal(24),zod.literal(48),zod.literal(168)]).optional()
+})
+
+export const UpdateSiteResponse = zod.object({
+  "id": zod.number(),
+  "userId": zod.string(),
+  "domain": zod.string(),
+  "label": zod.string().nullish(),
+  "verifiedAt": zod.string().nullish(),
+  "latestScore": zod.number().nullish(),
+  "lastScannedAt": zod.string().nullish(),
+  "autoScanEnabled": zod.boolean(),
+  "scanIntervalHours": zod.number(),
   "createdAt": zod.string()
 })
 
@@ -102,6 +133,14 @@ export const TriggerScanParams = zod.object({
 
 
 /**
+ * @summary Download scan report as PDF
+ */
+export const GetScanReportParams = zod.object({
+  "scanId": zod.coerce.number()
+})
+
+
+/**
  * @summary Get scan details with findings
  */
 export const GetScanParams = zod.object({
@@ -127,6 +166,7 @@ export const GetScanResponse = zod.object({
   "severity": zod.enum(['critical', 'high', 'medium', 'low', 'info']),
   "title": zod.string(),
   "description": zod.string(),
+  "impact": zod.string().nullish(),
   "recommendation": zod.string(),
   "evidence": zod.string().nullish()
 }))

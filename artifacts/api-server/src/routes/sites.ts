@@ -78,6 +78,44 @@ router.get("/sites/:siteId", requireAuth, async (req, res) => {
   }
 });
 
+// PATCH /api/sites/:siteId
+router.patch("/sites/:siteId", requireAuth, async (req, res) => {
+  const { userId } = req as AuthenticatedRequest;
+  const siteId = parseInt(req.params.siteId as string);
+  if (isNaN(siteId)) { res.status(400).json({ error: "Invalid site ID" }); return; }
+
+  const { label, autoScanEnabled, scanIntervalHours } = req.body as {
+    label?: string; autoScanEnabled?: boolean; scanIntervalHours?: number;
+  };
+
+  const VALID_INTERVALS = [6, 12, 24, 48, 168];
+
+  try {
+    const updates: Record<string, unknown> = {};
+    if (label !== undefined) updates.label = label.trim() || null;
+    if (autoScanEnabled !== undefined) updates.autoScanEnabled = Boolean(autoScanEnabled);
+    if (scanIntervalHours !== undefined) {
+      if (!VALID_INTERVALS.includes(scanIntervalHours)) {
+        res.status(400).json({ error: `scanIntervalHours must be one of: ${VALID_INTERVALS.join(", ")}` });
+        return;
+      }
+      updates.scanIntervalHours = scanIntervalHours;
+    }
+
+    const [updated] = await db
+      .update(sitesTable)
+      .set(updates)
+      .where(and(eq(sitesTable.id, siteId), eq(sitesTable.userId, userId)))
+      .returning();
+
+    if (!updated) { res.status(404).json({ error: "Site not found" }); return; }
+    res.json(updated);
+  } catch (err) {
+    req.log.error({ err }, "Failed to update site");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 // DELETE /api/sites/:siteId
 router.delete("/sites/:siteId", requireAuth, async (req, res) => {
   const { userId } = req as AuthenticatedRequest;

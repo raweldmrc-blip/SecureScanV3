@@ -1,7 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "wouter";
 import AppLayout from "@/components/layout/AppLayout";
-import { Shield, ShieldAlert, ArrowLeft, RefreshCw, Lock, Globe, FileCode, Server, Loader2, CheckCircle2, XCircle } from "lucide-react";
+import {
+  Shield, ShieldAlert, ArrowLeft, RefreshCw, Lock, Globe, FileCode,
+  Server, Loader2, CheckCircle2, XCircle, FileDown, Clock, ToggleLeft, ToggleRight,
+} from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +15,7 @@ import {
   useListSiteScans, getListSiteScansQueryKey,
   useGetScan, getGetScanQueryKey,
   useTriggerScan,
+  useUpdateSite,
 } from "@workspace/api-client-react";
 import { getScoreBgColor, getScoreColor, getSeverityColor, getScoreLabel } from "@/lib/score-utils";
 import { format } from "date-fns";
@@ -27,6 +31,14 @@ const CATEGORY_LABELS: Record<string, string> = {
   technology: "Tecnologia",
   forms: "Formulários",
   permissions: "Permissões",
+};
+
+const INTERVAL_LABELS: Record<number, string> = {
+  6: "6h",
+  12: "12h",
+  24: "24h",
+  48: "48h",
+  168: "7d",
 };
 
 function ScanRunningBanner() {
@@ -53,6 +65,7 @@ export default function SiteDetailPage() {
   const params = useParams();
   const siteId = params.siteId ? parseInt(params.siteId, 10) : 0;
   const queryClient = useQueryClient();
+  const [isDownloading, setIsDownloading] = useState(false);
 
   const { data: site, isLoading: isSiteLoading } = useGetSite(siteId, {
     query: { enabled: !!siteId, queryKey: getGetSiteQueryKey(siteId) },
@@ -89,6 +102,7 @@ export default function SiteDetailPage() {
   }, [latestScanDetail?.status, siteId, queryClient]);
 
   const triggerScan = useTriggerScan();
+  const updateSite = useUpdateSite();
 
   const handleTriggerScan = () => {
     triggerScan.mutate(
@@ -100,6 +114,42 @@ export default function SiteDetailPage() {
         },
       }
     );
+  };
+
+  const handleToggleAutoScan = () => {
+    if (!site) return;
+    updateSite.mutate(
+      { siteId, data: { autoScanEnabled: !site.autoScanEnabled } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getGetSiteQueryKey(siteId) });
+        },
+      }
+    );
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!latestScanId) return;
+    setIsDownloading(true);
+    try {
+      const response = await fetch(`/api/scans/${latestScanId}/report`, {
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error("Falha ao gerar relatório");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const domain = site?.domain?.replace(/\./g, "-") ?? "site";
+      const date = format(new Date(), "yyyy-MM-dd");
+      a.download = `securescan-${domain}-${date}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      // silent
+    } finally {
+      setIsDownloading(false);
+    }
   };
 
   const chartData =
@@ -145,13 +195,15 @@ export default function SiteDetailPage() {
     );
   }
 
+  const canDownloadPdf = latestScan?.status === "completed" && !isRunning;
+
   return (
     <AppLayout>
       <div className="flex flex-col gap-6">
         {/* Back + Title */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-start gap-4">
           <Link href="/sites">
-            <Button variant="ghost" size="icon" className="rounded-full">
+            <Button variant="ghost" size="icon" className="rounded-full mt-1">
               <ArrowLeft className="h-5 w-5" />
             </Button>
           </Link>
@@ -163,15 +215,52 @@ export default function SiteDetailPage() {
             <p className="text-muted-foreground text-sm mt-0.5">
               Adicionado em {format(new Date(site.createdAt), "dd 'de' MMMM, yyyy", { locale: ptBR })}
             </p>
+            {/* Auto-scan status */}
+            <button
+              onClick={handleToggleAutoScan}
+              disabled={updateSite.isPending}
+              className="mt-2 flex items-center gap-1.5 text-xs font-medium transition-colors hover:opacity-80 disabled:opacity-50"
+            >
+              {site.autoScanEnabled ? (
+                <>
+                  <ToggleRight className="h-4 w-4 text-green-500" />
+                  <span className="text-green-600">Scan automático ativo</span>
+                  <span className="text-muted-foreground">· a cada {INTERVAL_LABELS[site.scanIntervalHours] ?? site.scanIntervalHours + "h"}</span>
+                </>
+              ) : (
+                <>
+                  <ToggleLeft className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-muted-foreground">Scan automático desativado</span>
+                </>
+              )}
+              <span className="text-muted-foreground/60 text-[11px]">(clique para alternar)</span>
+            </button>
           </div>
-          <Button onClick={handleTriggerScan} disabled={triggerScan.isPending || isRunning}>
-            {isRunning ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-            ) : (
-              <RefreshCw className="h-4 w-4 mr-2" />
+          <div className="flex items-center gap-2 shrink-0">
+            {canDownloadPdf && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadPdf}
+                disabled={isDownloading}
+              >
+                {isDownloading ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <FileDown className="h-4 w-4 mr-2" />
+                )}
+                {isDownloading ? "Gerando..." : "Baixar PDF"}
+              </Button>
             )}
-            {isRunning ? "Analisando..." : "Analisar Agora"}
-          </Button>
+            <Button onClick={handleTriggerScan} disabled={triggerScan.isPending || isRunning}>
+              {isRunning ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4 mr-2" />
+              )}
+              {isRunning ? "Analisando..." : "Analisar Agora"}
+            </Button>
+          </div>
         </div>
 
         {/* Running scan banner */}
@@ -306,7 +395,21 @@ export default function SiteDetailPage() {
 
         {/* Findings */}
         <div>
-          <h2 className="text-xl font-bold mt-2 mb-4">Vulnerabilidades Encontradas</h2>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-bold mt-2">Vulnerabilidades Encontradas</h2>
+            {canDownloadPdf && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleDownloadPdf}
+                disabled={isDownloading}
+                className="text-muted-foreground gap-2"
+              >
+                {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                Baixar relatório PDF
+              </Button>
+            )}
+          </div>
           {isScanDetailLoading && isRunning ? (
             <Card className="p-12 text-center flex flex-col items-center justify-center">
               <Loader2 className="h-10 w-10 text-primary animate-spin mb-4" />
@@ -345,14 +448,31 @@ export default function SiteDetailPage() {
                     <div className="p-5 flex-1 min-w-0">
                       <h3 className="text-base font-bold text-foreground mb-3">{finding.title}</h3>
                       <div className="space-y-3 text-sm">
+
+                        {/* O Problema */}
                         <div>
-                          <strong className="text-foreground block mb-1">Descrição:</strong>
+                          <strong className="text-foreground block mb-1">O problema:</strong>
                           <p className="text-muted-foreground leading-relaxed">{finding.description}</p>
                         </div>
+
+                        {/* Impacto Potencial */}
+                        {finding.impact && (
+                          <div className="bg-destructive/5 border border-destructive/15 rounded-lg p-3">
+                            <strong className="text-destructive flex items-center gap-1.5 mb-1.5 text-xs uppercase tracking-wide">
+                              <ShieldAlert className="h-3.5 w-3.5" />
+                              Impacto potencial
+                            </strong>
+                            <p className="text-foreground/80 leading-relaxed text-[13px]">{finding.impact}</p>
+                          </div>
+                        )}
+
+                        {/* Recomendação */}
                         <div className="bg-primary/5 p-3 rounded-lg border border-primary/10">
-                          <strong className="text-primary block mb-1">Recomendação:</strong>
+                          <strong className="text-primary block mb-1">Como corrigir:</strong>
                           <p className="text-foreground leading-relaxed">{finding.recommendation}</p>
                         </div>
+
+                        {/* Evidência */}
                         {finding.evidence && (
                           <div>
                             <strong className="text-foreground block mb-1">Evidência:</strong>
@@ -369,6 +489,67 @@ export default function SiteDetailPage() {
             </div>
           )}
         </div>
+
+        {/* Auto-scan settings card */}
+        <Card className="border-dashed">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+              <Clock className="h-4 w-4" />
+              Monitoramento Automático
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div>
+                <p className="text-sm font-medium">
+                  {site.autoScanEnabled ? "Scan automático ativado" : "Scan automático desativado"}
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {site.autoScanEnabled
+                    ? `O site é analisado automaticamente a cada ${INTERVAL_LABELS[site.scanIntervalHours] ?? site.scanIntervalHours + "h"}.`
+                    : "Ative para receber alertas de email quando novas vulnerabilidades forem detectadas."}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                {site.autoScanEnabled && (
+                  <div className="flex items-center gap-1.5">
+                    {([6, 12, 24, 48, 168] as const).map((h) => (
+                      <button
+                        key={h}
+                        onClick={() => updateSite.mutate({ siteId, data: { scanIntervalHours: h } }, {
+                          onSuccess: () => queryClient.invalidateQueries({ queryKey: getGetSiteQueryKey(siteId) }),
+                        })}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all ${
+                          site.scanIntervalHours === h
+                            ? "bg-primary text-white"
+                            : "bg-muted text-muted-foreground hover:bg-muted/80"
+                        }`}
+                      >
+                        {INTERVAL_LABELS[h]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <Button
+                  variant={site.autoScanEnabled ? "destructive" : "default"}
+                  size="sm"
+                  onClick={handleToggleAutoScan}
+                  disabled={updateSite.isPending}
+                >
+                  {updateSite.isPending ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : site.autoScanEnabled ? (
+                    <ToggleLeft className="h-4 w-4 mr-2" />
+                  ) : (
+                    <ToggleRight className="h-4 w-4 mr-2" />
+                  )}
+                  {site.autoScanEnabled ? "Desativar" : "Ativar"}
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
       </div>
     </AppLayout>
   );

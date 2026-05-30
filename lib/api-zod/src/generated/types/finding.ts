@@ -15,6 +15,8 @@ export interface Finding {
   severity: FindingSeverity;
   title: string;
   description: string;
+  /** @nullable */
+  impact?: string | null;
   recommendation: string;
   /** @nullable */
   evidence?: string | null;

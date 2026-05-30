@@ -25,6 +25,8 @@ export interface Site {
   latestScore?: number | null;
   /** @nullable */
   lastScannedAt?: string | null;
+  autoScanEnabled: boolean;
+  scanIntervalHours: number;
   createdAt: string;
 }
 
@@ -32,6 +34,23 @@ export interface SiteInput {
   /** @minLength 1 */
   domain: string;
   label?: string;
+}
+
+export type SiteUpdateScanIntervalHours = typeof SiteUpdateScanIntervalHours[keyof typeof SiteUpdateScanIntervalHours];
+
+
+export const SiteUpdateScanIntervalHours = {
+  NUMBER_6: 6,
+  NUMBER_12: 12,
+  NUMBER_24: 24,
+  NUMBER_48: 48,
+  NUMBER_168: 168,
+} as const;
+
+export interface SiteUpdate {
+  label?: string;
+  autoScanEnabled?: boolean;
+  scanIntervalHours?: SiteUpdateScanIntervalHours;
 }
 
 export type ScanStatus = typeof ScanStatus[keyof typeof ScanStatus];
@@ -93,6 +112,8 @@ export interface Finding {
   severity: FindingSeverity;
   title: string;
   description: string;
+  /** @nullable */
+  impact?: string | null;
   recommendation: string;
   /** @nullable */
   evidence?: string | null;

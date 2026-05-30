@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, serial, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, serial, integer, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -10,6 +10,8 @@ export const sitesTable = pgTable("sites", {
   verifiedAt: timestamp("verified_at", { withTimezone: true }),
   latestScore: integer("latest_score"),
   lastScannedAt: timestamp("last_scanned_at", { withTimezone: true }),
+  autoScanEnabled: boolean("auto_scan_enabled").notNull().default(true),
+  scanIntervalHours: integer("scan_interval_hours").notNull().default(24),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

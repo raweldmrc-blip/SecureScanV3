@@ -93,6 +93,35 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateSite
+      tags: [sites]
+      summary: Update site settings
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SiteUpdate"
+      responses:
+        "200":
+          description: Site updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
     delete:
       operationId: deleteSite
       tags: [sites]
@@ -148,6 +177,32 @@ paths:
                 $ref: "#/components/schemas/Scan"
         "404":
           description: Site not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /scans/{scanId}/report:
+    get:
+      operationId: getScanReport
+      tags: [scans]
+      summary: Download scan report as PDF
+      parameters:
+        - name: scanId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: PDF report
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Not found
           content:
             application/json:
               schema:
@@ -256,12 +311,18 @@ components:
           type: ["integer", "null"]
         lastScannedAt:
           type: ["string", "null"]
+        autoScanEnabled:
+          type: boolean
+        scanIntervalHours:
+          type: integer
         createdAt:
           type: string
       required:
         - id
         - userId
         - domain
+        - autoScanEnabled
+        - scanIntervalHours
         - createdAt
 
     SiteInput:
@@ -274,6 +335,17 @@ components:
           type: string
       required:
         - domain
+
+    SiteUpdate:
+      type: object
+      properties:
+        label:
+          type: string
+        autoScanEnabled:
+          type: boolean
+        scanIntervalHours:
+          type: integer
+          enum: [6, 12, 24, 48, 168]
 
     Scan:
       type: object
@@ -334,6 +406,8 @@ components:
           type: string
         description:
           type: string
+        impact:
+          type: ["string", "null"]
         recommendation:
           type: string
         evidence:

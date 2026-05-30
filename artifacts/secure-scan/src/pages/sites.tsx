@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import AppLayout from "@/components/layout/AppLayout";
-import { Shield, Plus, MoreVertical, Trash2, ExternalLink, RefreshCw, Loader2 } from "lucide-react";
+import { Shield, Plus, MoreVertical, Trash2, ExternalLink, RefreshCw, Loader2, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -27,7 +27,7 @@ function SiteCard({
   onTriggerScan,
   isTriggerPending,
 }: {
-  site: { id: number; domain: string; label?: string | null; latestScore?: number | null; lastScannedAt?: string | null; createdAt: string };
+  site: { id: number; domain: string; label?: string | null; latestScore?: number | null; lastScannedAt?: string | null; autoScanEnabled: boolean; scanIntervalHours: number; createdAt: string };
   onDelete: (id: number) => void;
   onTriggerScan: (id: number) => void;
   isTriggerPending: boolean;

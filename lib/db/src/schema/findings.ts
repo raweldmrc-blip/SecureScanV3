@@ -10,6 +10,7 @@ export const findingsTable = pgTable("findings", {
   severity: text("severity").notNull(),
   title: text("title").notNull(),
   description: text("description").notNull(),
+  impact: text("impact"),
   recommendation: text("recommendation").notNull(),
   evidence: text("evidence"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

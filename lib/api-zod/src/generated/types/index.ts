@@ -19,3 +19,5 @@ export * from './scanStatus';
 export * from './scoreTrendPoint';
 export * from './site';
 export * from './siteInput';
+export * from './siteUpdate';
+export * from './siteUpdateScanIntervalHours';

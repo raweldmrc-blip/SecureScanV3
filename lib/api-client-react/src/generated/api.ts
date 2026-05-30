@@ -28,7 +28,8 @@ import type {
   ScanDetail,
   ScoreTrendPoint,
   Site,
-  SiteInput
+  SiteInput,
+  SiteUpdate
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -345,6 +346,78 @@ export function useGetSite<TData = Awaited<ReturnType<typeof getSite>>, TError =
 
 
 
+export const getUpdateSiteUrl = (siteId: number,) => {
+
+
+
+
+  return `/api/sites/${siteId}`
+}
+
+/**
+ * @summary Update site settings
+ */
+export const updateSite = async (siteId: number,
+    siteUpdate: SiteUpdate, options?: RequestInit): Promise<Site> => {
+
+  return customFetch<Site>(getUpdateSiteUrl(siteId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      siteUpdate,)
+  }
+);}
+
+
+
+
+export const getUpdateSiteMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSite>>, TError,{siteId: number;data: BodyType<SiteUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateSite>>, TError,{siteId: number;data: BodyType<SiteUpdate>}, TContext> => {
+
+const mutationKey = ['updateSite'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateSite>>, {siteId: number;data: BodyType<SiteUpdate>}> = (props) => {
+          const {siteId,data} = props ?? {};
+
+          return  updateSite(siteId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateSiteMutationResult = NonNullable<Awaited<ReturnType<typeof updateSite>>>
+    export type UpdateSiteMutationBody = BodyType<SiteUpdate>
+    export type UpdateSiteMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Update site settings
+ */
+export const useUpdateSite = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSite>>, TError,{siteId: number;data: BodyType<SiteUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateSite>>,
+        TError,
+        {siteId: number;data: BodyType<SiteUpdate>},
+        TContext
+      > => {
+      return useMutation(getUpdateSiteMutationOptions(options));
+    }
+
 export const getDeleteSiteUrl = (siteId: number,) => {
 
 
@@ -561,6 +634,83 @@ export const useTriggerScan = <TError = ErrorType<ErrorResponse>,
       > => {
       return useMutation(getTriggerScanMutationOptions(options));
     }
+
+export const getGetScanReportUrl = (scanId: number,) => {
+
+
+
+
+  return `/api/scans/${scanId}/report`
+}
+
+/**
+ * @summary Download scan report as PDF
+ */
+export const getScanReport = async (scanId: number, options?: RequestInit): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetScanReportUrl(scanId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetScanReportQueryKey = (scanId: number,) => {
+    return [
+    `/api/scans/${scanId}/report`
+    ] as const;
+    }
+
+
+export const getGetScanReportQueryOptions = <TData = Awaited<ReturnType<typeof getScanReport>>, TError = ErrorType<ErrorResponse>>(scanId: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getScanReport>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetScanReportQueryKey(scanId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getScanReport>>> = ({ signal }) => getScanReport(scanId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(scanId), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getScanReport>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetScanReportQueryResult = NonNullable<Awaited<ReturnType<typeof getScanReport>>>
+export type GetScanReportQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Download scan report as PDF
+ */
+
+export function useGetScanReport<TData = Awaited<ReturnType<typeof getScanReport>>, TError = ErrorType<ErrorResponse>>(
+ scanId: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getScanReport>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetScanReportQueryOptions(scanId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
 
 export const getGetScanUrl = (scanId: number,) => {
 

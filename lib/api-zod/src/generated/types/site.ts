@@ -18,5 +18,7 @@ export interface Site {
   latestScore?: number | null;
   /** @nullable */
   lastScannedAt?: string | null;
+  autoScanEnabled: boolean;
+  scanIntervalHours: number;
   createdAt: string;
 }
