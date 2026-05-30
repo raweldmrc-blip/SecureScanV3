@@ -3,20 +3,26 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: SecureScan API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: sites
+    description: Site management
+  - name: scans
+    description: Security scan operations
+  - name: dashboard
+    description: Dashboard aggregates
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +30,182 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /sites:
+    get:
+      operationId: listSites
+      tags: [sites]
+      summary: List all sites for the authenticated user
+      responses:
+        "200":
+          description: List of sites
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Site"
+    post:
+      operationId: createSite
+      tags: [sites]
+      summary: Add a new site to monitor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SiteInput"
+      responses:
+        "201":
+          description: Site created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /sites/{siteId}:
+    get:
+      operationId: getSite
+      tags: [sites]
+      summary: Get a site by ID
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Site found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteSite
+      tags: [sites]
+      summary: Remove a site
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /sites/{siteId}/scans:
+    get:
+      operationId: listSiteScans
+      tags: [scans]
+      summary: List scans for a site
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of scans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Scan"
+
+  /sites/{siteId}/scans/trigger:
+    post:
+      operationId: triggerScan
+      tags: [scans]
+      summary: Trigger a new security scan for a site
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "202":
+          description: Scan triggered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Scan"
+        "404":
+          description: Site not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /scans/{scanId}:
+    get:
+      operationId: getScan
+      tags: [scans]
+      summary: Get scan details with findings
+      parameters:
+        - name: scanId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Scan with findings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get aggregate metrics for the dashboard
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /dashboard/recent-scans:
+    get:
+      operationId: getRecentScans
+      tags: [dashboard]
+      summary: Get the most recent scans across all sites
+      responses:
+        "200":
+          description: Recent scans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RecentScan"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +216,159 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    Site:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: string
+        domain:
+          type: string
+        label:
+          type: ["string", "null"]
+        verifiedAt:
+          type: ["string", "null"]
+        latestScore:
+          type: ["integer", "null"]
+        lastScannedAt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+      required:
+        - id
+        - userId
+        - domain
+        - createdAt
+
+    SiteInput:
+      type: object
+      properties:
+        domain:
+          type: string
+          minLength: 1
+        label:
+          type: string
+      required:
+        - domain
+
+    Scan:
+      type: object
+      properties:
+        id:
+          type: integer
+        siteId:
+          type: integer
+        status:
+          type: string
+          enum: [pending, running, completed, failed]
+        score:
+          type: ["integer", "null"]
+        sslScore:
+          type: ["integer", "null"]
+        headersScore:
+          type: ["integer", "null"]
+        exposureScore:
+          type: ["integer", "null"]
+        techScore:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+        completedAt:
+          type: ["string", "null"]
+      required:
+        - id
+        - siteId
+        - status
+        - createdAt
+
+    ScanDetail:
+      allOf:
+        - $ref: "#/components/schemas/Scan"
+        - type: object
+          properties:
+            findings:
+              type: array
+              items:
+                $ref: "#/components/schemas/Finding"
+          required:
+            - findings
+
+    Finding:
+      type: object
+      properties:
+        id:
+          type: integer
+        scanId:
+          type: integer
+        category:
+          type: string
+          enum: [ssl, headers, exposure, technology, forms, permissions]
+        severity:
+          type: string
+          enum: [critical, high, medium, low, info]
+        title:
+          type: string
+        description:
+          type: string
+        recommendation:
+          type: string
+        evidence:
+          type: ["string", "null"]
+      required:
+        - id
+        - scanId
+        - category
+        - severity
+        - title
+        - description
+        - recommendation
+
+    DashboardSummary:
+      type: object
+      properties:
+        totalSites:
+          type: integer
+        scansThisMonth:
+          type: integer
+        openVulnerabilities:
+          type: integer
+        criticalVulnerabilities:
+          type: integer
+        averageScore:
+          type: ["integer", "null"]
+      required:
+        - totalSites
+        - scansThisMonth
+        - openVulnerabilities
+        - criticalVulnerabilities
+
+    RecentScan:
+      type: object
+      properties:
+        scanId:
+          type: integer
+        siteId:
+          type: integer
+        domain:
+          type: string
+        score:
+          type: ["integer", "null"]
+        status:
+          type: string
+        scannedAt:
+          type: string
+      required:
+        - scanId
+        - siteId
+        - domain
+        - status
+        - scannedAt
