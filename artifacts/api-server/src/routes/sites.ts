@@ -56,7 +56,7 @@ router.post("/sites", requireAuth, async (req, res) => {
 // GET /api/sites/:siteId
 router.get("/sites/:siteId", requireAuth, async (req, res) => {
   const { userId } = req as AuthenticatedRequest;
-  const siteId = parseInt(req.params.siteId);
+  const siteId = parseInt(req.params.siteId as string);
 
   if (isNaN(siteId)) {
     res.status(400).json({ error: "Invalid site ID" });
@@ -81,7 +81,7 @@ router.get("/sites/:siteId", requireAuth, async (req, res) => {
 // DELETE /api/sites/:siteId
 router.delete("/sites/:siteId", requireAuth, async (req, res) => {
   const { userId } = req as AuthenticatedRequest;
-  const siteId = parseInt(req.params.siteId);
+  const siteId = parseInt(req.params.siteId as string);
 
   if (isNaN(siteId)) {
     res.status(400).json({ error: "Invalid site ID" });
@@ -106,7 +106,7 @@ router.delete("/sites/:siteId", requireAuth, async (req, res) => {
 // GET /api/sites/:siteId/scans
 router.get("/sites/:siteId/scans", requireAuth, async (req, res) => {
   const { userId } = req as AuthenticatedRequest;
-  const siteId = parseInt(req.params.siteId);
+  const siteId = parseInt(req.params.siteId as string);
 
   if (isNaN(siteId)) {
     res.status(400).json({ error: "Invalid site ID" });
@@ -136,7 +136,7 @@ router.get("/sites/:siteId/scans", requireAuth, async (req, res) => {
 // POST /api/sites/:siteId/scans/trigger
 router.post("/sites/:siteId/scans/trigger", requireAuth, async (req, res) => {
   const { userId } = req as AuthenticatedRequest;
-  const siteId = parseInt(req.params.siteId);
+  const siteId = parseInt(req.params.siteId as string);
 
   if (isNaN(siteId)) {
     res.status(400).json({ error: "Invalid site ID" });

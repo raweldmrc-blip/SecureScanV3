@@ -159,3 +159,13 @@ export const GetRecentScansResponseItem = zod.object({
 export const GetRecentScansResponse = zod.array(GetRecentScansResponseItem)
 
 
+/**
+ * @summary Get daily average score trend for the past 30 days
+ */
+export const GetScoreTrendResponseItem = zod.object({
+  "date": zod.string(),
+  "averageScore": zod.number()
+})
+export const GetScoreTrendResponse = zod.array(GetScoreTrendResponseItem)
+
+

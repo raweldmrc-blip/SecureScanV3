@@ -16,5 +16,6 @@ export * from './recentScan';
 export * from './scan';
 export * from './scanDetail';
 export * from './scanStatus';
+export * from './scoreTrendPoint';
 export * from './site';
 export * from './siteInput';

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { scansTable, findingsTable, sitesTable } from "@workspace/db";
-import { eq, and, gte, desc, sql, count, isNotNull } from "drizzle-orm";
+import { eq, and, gte, desc, sql, count, isNotNull, inArray } from "drizzle-orm";
 import { requireAuth, type AuthenticatedRequest } from "../middlewares/requireAuth";
 
 const router = Router();
@@ -121,6 +121,47 @@ router.get("/dashboard/recent-scans", requireAuth, async (req, res) => {
     })));
   } catch (err) {
     req.log.error({ err }, "Failed to get recent scans");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// GET /api/dashboard/score-trend
+router.get("/dashboard/score-trend", requireAuth, async (req, res) => {
+  const { userId } = req as AuthenticatedRequest;
+
+  try {
+    const sites = await db.select({ id: sitesTable.id }).from(sitesTable).where(eq(sitesTable.userId, userId));
+    const siteIds = sites.map((s) => s.id);
+
+    if (siteIds.length === 0) {
+      res.json([]);
+      return;
+    }
+
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    const trend = await db
+      .select({
+        date: sql<string>`DATE(${scansTable.completedAt})::text`,
+        averageScore: sql<number>`ROUND(AVG(${scansTable.score}))::int`,
+      })
+      .from(scansTable)
+      .where(
+        and(
+          inArray(scansTable.siteId, siteIds),
+          eq(scansTable.status, "completed"),
+          isNotNull(scansTable.score),
+          isNotNull(scansTable.completedAt),
+          gte(scansTable.completedAt, thirtyDaysAgo)
+        )
+      )
+      .groupBy(sql`DATE(${scansTable.completedAt})`)
+      .orderBy(sql`DATE(${scansTable.completedAt})`);
+
+    res.json(trend);
+  } catch (err) {
+    req.log.error({ err }, "Failed to get score trend");
     res.status(500).json({ error: "Internal server error" });
   }
 });

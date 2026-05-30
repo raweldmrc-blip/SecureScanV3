@@ -26,6 +26,7 @@ import type {
   RecentScan,
   Scan,
   ScanDetail,
+  ScoreTrendPoint,
   Site,
   SiteInput
 } from './api.schemas';
@@ -780,6 +781,83 @@ export function useGetRecentScans<TData = Awaited<ReturnType<typeof getRecentSca
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetRecentScansQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetScoreTrendUrl = () => {
+
+
+
+
+  return `/api/dashboard/score-trend`
+}
+
+/**
+ * @summary Get daily average score trend for the past 30 days
+ */
+export const getScoreTrend = async ( options?: RequestInit): Promise<ScoreTrendPoint[]> => {
+
+  return customFetch<ScoreTrendPoint[]>(getGetScoreTrendUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetScoreTrendQueryKey = () => {
+    return [
+    `/api/dashboard/score-trend`
+    ] as const;
+    }
+
+
+export const getGetScoreTrendQueryOptions = <TData = Awaited<ReturnType<typeof getScoreTrend>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getScoreTrend>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetScoreTrendQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getScoreTrend>>> = ({ signal }) => getScoreTrend({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getScoreTrend>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetScoreTrendQueryResult = NonNullable<Awaited<ReturnType<typeof getScoreTrend>>>
+export type GetScoreTrendQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get daily average score trend for the past 30 days
+ */
+
+export function useGetScoreTrend<TData = Awaited<ReturnType<typeof getScoreTrend>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getScoreTrend>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetScoreTrendQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

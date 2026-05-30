@@ -9,7 +9,7 @@ const router = Router();
 // GET /api/scans/:scanId
 router.get("/scans/:scanId", requireAuth, async (req, res) => {
   const { userId } = req as AuthenticatedRequest;
-  const scanId = parseInt(req.params.scanId);
+  const scanId = parseInt(req.params.scanId as string);
 
   if (isNaN(scanId)) {
     res.status(400).json({ error: "Invalid scan ID" });

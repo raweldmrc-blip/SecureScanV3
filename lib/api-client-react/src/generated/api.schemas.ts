@@ -121,3 +121,8 @@ export interface RecentScan {
   scannedAt: string;
 }
 
+export interface ScoreTrendPoint {
+  date: string;
+  averageScore: number;
+}
+
