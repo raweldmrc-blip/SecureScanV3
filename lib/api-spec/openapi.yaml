@@ -168,6 +168,12 @@ paths:
           required: true
           schema:
             type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriggerScanRequest"
       responses:
         "202":
           description: Scan triggered
@@ -347,6 +353,13 @@ components:
           type: integer
           enum: [6, 12, 24, 48, 168]
 
+    TriggerScanRequest:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [standard, deep]
+
     Scan:
       type: object
       properties:
@@ -357,6 +370,9 @@ components:
         status:
           type: string
           enum: [pending, running, completed, failed]
+        scanMode:
+          type: string
+          enum: [standard, deep]
         score:
           type: ["integer", "null"]
         sslScore:
@@ -367,6 +383,10 @@ components:
           type: ["integer", "null"]
         techScore:
           type: ["integer", "null"]
+        scanDuration:
+          type: ["integer", "null"]
+        checksCount:
+          type: ["integer", "null"]
         createdAt:
           type: string
         completedAt:
@@ -375,6 +395,7 @@ components:
         - id
         - siteId
         - status
+        - scanMode
         - createdAt
 
     ScanDetail:
@@ -411,6 +432,8 @@ components:
         recommendation:
           type: string
         evidence:
+          type: ["string", "null"]
+        confidence:
           type: ["string", "null"]
       required:
         - id

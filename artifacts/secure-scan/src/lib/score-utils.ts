@@ -75,4 +75,5 @@ export const CATEGORY_LABELS: Record<string, string> = {
   server:      "Config. Servidor",
   forms:       "Formulários",
   permissions: "Permissões",
+  dns:         "DNS",
 };

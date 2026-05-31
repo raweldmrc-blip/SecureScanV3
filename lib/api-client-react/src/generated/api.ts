@@ -29,7 +29,8 @@ import type {
   ScoreTrendPoint,
   Site,
   SiteInput,
-  SiteUpdate
+  SiteUpdate,
+  TriggerScanRequest
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -576,14 +577,16 @@ export const getTriggerScanUrl = (siteId: number,) => {
 /**
  * @summary Trigger a new security scan for a site
  */
-export const triggerScan = async (siteId: number, options?: RequestInit): Promise<Scan> => {
+export const triggerScan = async (siteId: number,
+    triggerScanRequest?: TriggerScanRequest, options?: RequestInit): Promise<Scan> => {
 
   return customFetch<Scan>(getTriggerScanUrl(siteId),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      triggerScanRequest,)
   }
 );}
 
@@ -591,8 +594,8 @@ export const triggerScan = async (siteId: number, options?: RequestInit): Promis
 
 
 export const getTriggerScanMutationOptions = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof triggerScan>>, TError,{siteId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof triggerScan>>, TError,{siteId: number}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof triggerScan>>, TError,{siteId: number;data?: BodyType<TriggerScanRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof triggerScan>>, TError,{siteId: number;data?: BodyType<TriggerScanRequest>}, TContext> => {
 
 const mutationKey = ['triggerScan'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -604,10 +607,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof triggerScan>>, {siteId: number}> = (props) => {
-          const {siteId} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof triggerScan>>, {siteId: number;data?: BodyType<TriggerScanRequest>}> = (props) => {
+          const {siteId,data} = props ?? {};
 
-          return  triggerScan(siteId,requestOptions)
+          return  triggerScan(siteId,data,requestOptions)
         }
 
 
@@ -618,18 +621,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type TriggerScanMutationResult = NonNullable<Awaited<ReturnType<typeof triggerScan>>>
-
+    export type TriggerScanMutationBody = BodyType<TriggerScanRequest> | undefined
     export type TriggerScanMutationError = ErrorType<ErrorResponse>
 
     /**
  * @summary Trigger a new security scan for a site
  */
 export const useTriggerScan = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof triggerScan>>, TError,{siteId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof triggerScan>>, TError,{siteId: number;data?: BodyType<TriggerScanRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof triggerScan>>,
         TError,
-        {siteId: number},
+        {siteId: number;data?: BodyType<TriggerScanRequest>},
         TContext
       > => {
       return useMutation(getTriggerScanMutationOptions(options));

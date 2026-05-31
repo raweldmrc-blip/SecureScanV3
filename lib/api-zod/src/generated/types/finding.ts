@@ -20,4 +20,6 @@ export interface Finding {
   recommendation: string;
   /** @nullable */
   evidence?: string | null;
+  /** @nullable */
+  confidence?: string | null;
 }

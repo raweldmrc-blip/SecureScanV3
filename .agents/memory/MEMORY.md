@@ -1,1 +1,2 @@
 - [PDFKit esbuild external](pdfkit-esbuild-external.md) — pdfkit must be marked external in build.mjs or fontkit's @swc/helpers dep breaks at runtime
+- [Deep Scan Máximo](deep-scan.md) — mode param to runScan(), 4 new deep modules (DNS/SPF/DMARC, content-sec, multi-page headers, security.txt), confidence levels, checksCount/scanDuration tracked in DB.

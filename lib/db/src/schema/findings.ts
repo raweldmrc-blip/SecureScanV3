@@ -13,6 +13,7 @@ export const findingsTable = pgTable("findings", {
   impact: text("impact"),
   recommendation: text("recommendation").notNull(),
   evidence: text("evidence"),
+  confidence: text("confidence"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

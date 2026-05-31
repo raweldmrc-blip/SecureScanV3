@@ -113,11 +113,14 @@ export const ListSiteScansResponseItem = zod.object({
   "id": zod.number(),
   "siteId": zod.number(),
   "status": zod.enum(['pending', 'running', 'completed', 'failed']),
+  "scanMode": zod.enum(['standard', 'deep']),
   "score": zod.number().nullish(),
   "sslScore": zod.number().nullish(),
   "headersScore": zod.number().nullish(),
   "exposureScore": zod.number().nullish(),
   "techScore": zod.number().nullish(),
+  "scanDuration": zod.number().nullish(),
+  "checksCount": zod.number().nullish(),
   "createdAt": zod.string(),
   "completedAt": zod.string().nullish()
 })
@@ -129,6 +132,10 @@ export const ListSiteScansResponse = zod.array(ListSiteScansResponseItem)
  */
 export const TriggerScanParams = zod.object({
   "siteId": zod.coerce.number()
+})
+
+export const TriggerScanBody = zod.object({
+  "mode": zod.enum(['standard', 'deep']).optional()
 })
 
 
@@ -151,11 +158,14 @@ export const GetScanResponse = zod.object({
   "id": zod.number(),
   "siteId": zod.number(),
   "status": zod.enum(['pending', 'running', 'completed', 'failed']),
+  "scanMode": zod.enum(['standard', 'deep']),
   "score": zod.number().nullish(),
   "sslScore": zod.number().nullish(),
   "headersScore": zod.number().nullish(),
   "exposureScore": zod.number().nullish(),
   "techScore": zod.number().nullish(),
+  "scanDuration": zod.number().nullish(),
+  "checksCount": zod.number().nullish(),
   "createdAt": zod.string(),
   "completedAt": zod.string().nullish()
 }).and(zod.object({
@@ -168,7 +178,8 @@ export const GetScanResponse = zod.object({
   "description": zod.string(),
   "impact": zod.string().nullish(),
   "recommendation": zod.string(),
-  "evidence": zod.string().nullish()
+  "evidence": zod.string().nullish(),
+  "confidence": zod.string().nullish()
 }))
 }))
 

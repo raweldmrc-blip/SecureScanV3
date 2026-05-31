@@ -53,6 +53,18 @@ export interface SiteUpdate {
   scanIntervalHours?: SiteUpdateScanIntervalHours;
 }
 
+export type TriggerScanRequestMode = typeof TriggerScanRequestMode[keyof typeof TriggerScanRequestMode];
+
+
+export const TriggerScanRequestMode = {
+  standard: 'standard',
+  deep: 'deep',
+} as const;
+
+export interface TriggerScanRequest {
+  mode?: TriggerScanRequestMode;
+}
+
 export type ScanStatus = typeof ScanStatus[keyof typeof ScanStatus];
 
 
@@ -63,10 +75,19 @@ export const ScanStatus = {
   failed: 'failed',
 } as const;
 
+export type ScanScanMode = typeof ScanScanMode[keyof typeof ScanScanMode];
+
+
+export const ScanScanMode = {
+  standard: 'standard',
+  deep: 'deep',
+} as const;
+
 export interface Scan {
   id: number;
   siteId: number;
   status: ScanStatus;
+  scanMode: ScanScanMode;
   /** @nullable */
   score?: number | null;
   /** @nullable */
@@ -77,6 +98,10 @@ export interface Scan {
   exposureScore?: number | null;
   /** @nullable */
   techScore?: number | null;
+  /** @nullable */
+  scanDuration?: number | null;
+  /** @nullable */
+  checksCount?: number | null;
   createdAt: string;
   /** @nullable */
   completedAt?: string | null;
@@ -119,6 +144,8 @@ export interface Finding {
   recommendation: string;
   /** @nullable */
   evidence?: string | null;
+  /** @nullable */
+  confidence?: string | null;
 }
 
 export type ScanDetail = Scan & {

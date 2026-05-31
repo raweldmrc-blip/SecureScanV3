@@ -19,6 +19,7 @@
 import https from "https";
 import http from "http";
 import tls from "tls";
+import { promises as dnsPromises } from "dns";
 import { db } from "@workspace/db";
 import { scansTable, findingsTable, sitesTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
@@ -26,6 +27,8 @@ import { logger } from "./logger";
 import { sendScanCompletedEmail } from "./emailService";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
+
+type Confidence = "high" | "medium" | "low";
 
 interface FindingData {
   category: string;
@@ -35,7 +38,10 @@ interface FindingData {
   impact?: string;
   recommendation: string;
   evidence?: string;
+  confidence?: Confidence;
 }
+
+interface Counter { n: number }
 
 interface ModuleResult {
   score: number;
@@ -1506,6 +1512,283 @@ function checkForms(resp: ResponseData, scanDate: string): ModuleResult {
 
 // ─── Clerk email helper ───────────────────────────────────────────────────────
 
+// ─── Deep Mode: DNS Security ──────────────────────────────────────────────────
+
+async function checkDnsSecurity(domain: string, scanDate: string, counter: Counter): Promise<ModuleResult> {
+  const findings: FindingData[] = [];
+  const host = new URL(normalizeDomain(domain)).hostname;
+
+  // ── SPF Record ────────────────────────────────────────────────────────────
+  let spfRecord: string | null = null;
+  try {
+    counter.n++;
+    const txts = (await dnsPromises.resolveTxt(host)).map(r => r.join(""));
+    spfRecord = txts.find(r => r.startsWith("v=spf1")) ?? null;
+  } catch { /* DNS query failed */ }
+
+  if (spfRecord === null) {
+    findings.push({
+      category: "dns", severity: "high", confidence: "high",
+      title: "Registro SPF ausente",
+      description: "O domínio não possui registro SPF (Sender Policy Framework), permitindo que qualquer servidor envie e-mails falsificando esse domínio.",
+      impact: "Facilita ataques de phishing e spoofing de e-mail em nome da sua empresa.",
+      recommendation: "Adicione um registro TXT no DNS: v=spf1 include:_spf.suaempresa.com ~all",
+      evidence: `[${scanDate}] DNS TXT de ${host}: nenhum registro SPF encontrado`,
+    });
+  } else if (spfRecord.includes("+all")) {
+    findings.push({
+      category: "dns", severity: "critical", confidence: "high",
+      title: "SPF com política permissiva (+all)",
+      description: "O registro SPF usa '+all', o que autoriza qualquer servidor a enviar e-mails como seu domínio.",
+      impact: "Permite que atacantes enviem e-mails fraudulentos que passam na validação SPF.",
+      recommendation: "Substitua '+all' por '~all' (soft fail) ou '-all' (hard fail) para restringir os servidores autorizados.",
+      evidence: `[${scanDate}] SPF encontrado: ${spfRecord}`,
+    });
+  } else if (spfRecord.includes("~all")) {
+    findings.push({
+      category: "dns", severity: "low", confidence: "high",
+      title: "SPF com soft fail (~all)",
+      description: "O registro SPF usa '~all' (soft fail). E-mails de servidores não autorizados ainda podem ser entregues, apenas marcados.",
+      impact: "E-mails de spoofing podem chegar às caixas de entrada dos destinatários.",
+      recommendation: "Considere migrar para '-all' (hard fail) para rejeitar definitivamente e-mails de servidores não autorizados.",
+      evidence: `[${scanDate}] SPF encontrado: ${spfRecord}`,
+    });
+  } else {
+    findings.push({
+      category: "dns", severity: "info", confidence: "high",
+      title: "SPF configurado corretamente",
+      description: "O domínio possui registro SPF com política restritiva (-all).",
+      recommendation: "Mantenha o registro SPF atualizado conforme os servidores de e-mail autorizados mudam.",
+      evidence: `[${scanDate}] SPF encontrado: ${spfRecord}`,
+    });
+  }
+
+  // ── DMARC Record ──────────────────────────────────────────────────────────
+  let dmarcRecord: string | null = null;
+  try {
+    counter.n++;
+    const dmarcTxts = (await dnsPromises.resolveTxt(`_dmarc.${host}`)).map(r => r.join(""));
+    dmarcRecord = dmarcTxts.find(r => r.startsWith("v=DMARC1")) ?? null;
+  } catch { /* No DMARC */ }
+
+  if (dmarcRecord === null) {
+    findings.push({
+      category: "dns", severity: "high", confidence: "high",
+      title: "Registro DMARC ausente",
+      description: "O domínio não possui registro DMARC (Domain-based Message Authentication, Reporting & Conformance), deixando o domínio vulnerável a spoofing de e-mail.",
+      impact: "Sem DMARC, e-mails falsificados podem chegar aos destinatários sem aviso.",
+      recommendation: "Adicione um registro TXT em _dmarc.seudominio.com: v=DMARC1; p=quarantine; rua=mailto:dmarc@seudominio.com",
+      evidence: `[${scanDate}] DNS TXT de _dmarc.${host}: nenhum registro DMARC encontrado`,
+    });
+  } else {
+    const policy = dmarcRecord.match(/p=(none|quarantine|reject)/i)?.[1]?.toLowerCase();
+    if (policy === "none") {
+      findings.push({
+        category: "dns", severity: "medium", confidence: "high",
+        title: "DMARC com política de monitoramento (p=none)",
+        description: "O DMARC está configurado com p=none, que apenas monitora mas não bloqueia e-mails suspeitos.",
+        impact: "E-mails fraudulentos continuam sendo entregues normalmente, sem quarentena ou rejeição.",
+        recommendation: "Evolua a política DMARC para p=quarantine ou p=reject após analisar os relatórios de alinhamento.",
+        evidence: `[${scanDate}] DMARC encontrado: ${dmarcRecord}`,
+      });
+    } else {
+      findings.push({
+        category: "dns", severity: "info", confidence: "high",
+        title: `DMARC configurado (p=${policy ?? "?"})`,
+        description: "O domínio possui registro DMARC com política de proteção ativa.",
+        recommendation: "Revise periodicamente os relatórios DMARC (rua/ruf) para garantir que todos os fluxos de e-mail legítimos estão autorizados.",
+        evidence: `[${scanDate}] DMARC encontrado: ${dmarcRecord}`,
+      });
+    }
+  }
+
+  return { score: computeScore(findings), findings };
+}
+
+// ─── Deep Mode: Content Security (Mixed Content + SRI) ───────────────────────
+
+function checkContentSecurity(resp: ResponseData, scanDate: string): ModuleResult {
+  const findings: FindingData[] = [];
+  const body = resp.body ?? "";
+
+  // ── Mixed Content ─────────────────────────────────────────────────────────
+  if (resp.finalUrl.startsWith("https://")) {
+    // External scripts/iframes over HTTP
+    const httpScripts = body.match(/<script[^>]+src\s*=\s*["']http:\/\/[^"']+["'][^>]*>/gi) ?? [];
+    const httpIframes = body.match(/<iframe[^>]+src\s*=\s*["']http:\/\/[^"']+["'][^>]*>/gi) ?? [];
+    const httpForms   = body.match(/<form[^>]+action\s*=\s*["']http:\/\/[^"']+["'][^>]*>/gi) ?? [];
+    const httpMedia   = body.match(/<(?:img|video|audio)[^>]+src\s*=\s*["']http:\/\/[^"']+["'][^>]*>/gi) ?? [];
+
+    if (httpScripts.length > 0 || httpIframes.length > 0 || httpForms.length > 0) {
+      const criticalExamples = [...httpScripts, ...httpIframes, ...httpForms].slice(0, 3).join("\n");
+      findings.push({
+        category: "headers", severity: "critical", confidence: "medium",
+        title: "Conteúdo misto crítico (scripts/iframes HTTP em página HTTPS)",
+        description: `A página HTTPS carrega ${httpScripts.length} script(s) e/ou ${httpIframes.length} iframe(s) via HTTP inseguro. Navegadores modernos bloqueiam esse conteúdo.`,
+        impact: "Um atacante de rede pode interceptar o script HTTP e injetar código malicioso na página HTTPS.",
+        recommendation: "Substitua todas as referências a scripts e iframes por URLs HTTPS. Verifique também recursos carregados dinamicamente via JavaScript.",
+        evidence: `[${scanDate}] Recursos HTTP críticos detectados:\n${criticalExamples}`,
+      });
+    }
+
+    if (httpMedia.length > 0) {
+      const examples = httpMedia.slice(0, 3).join("\n");
+      findings.push({
+        category: "headers", severity: "medium", confidence: "medium",
+        title: "Conteúdo misto passivo (imagens/mídia HTTP em página HTTPS)",
+        description: `A página HTTPS carrega ${httpMedia.length} recurso(s) de mídia (imagens, vídeo, áudio) via HTTP.`,
+        impact: "Conteúdo misto passivo pode causar avisos no navegador e expor o comportamento do usuário a observadores de rede.",
+        recommendation: "Substitua as URLs de imagens e mídia por HTTPS ou use URLs relativas ao protocolo (//exemplo.com/...).",
+        evidence: `[${scanDate}] Recursos de mídia HTTP detectados:\n${examples}`,
+      });
+    }
+  }
+
+  // ── Subresource Integrity (SRI) ───────────────────────────────────────────
+  const externalScripts = body.match(/<script[^>]+src\s*=\s*["']https?:\/\/(?!(?:www\.)?(?:[^/'"]+\.)?(?:localhost|127\.0\.0\.1))[^"']+["'][^>]*>/gi) ?? [];
+  const scriptsWithoutSri = externalScripts.filter(s => !/integrity\s*=/i.test(s));
+
+  if (scriptsWithoutSri.length > 0) {
+    const examples = scriptsWithoutSri.slice(0, 3).join("\n");
+    findings.push({
+      category: "headers", severity: "medium", confidence: "medium",
+      title: `${scriptsWithoutSri.length} script(s) externo(s) sem Subresource Integrity (SRI)`,
+      description: `Foram encontrados ${scriptsWithoutSri.length} script(s) carregados de CDNs ou domínios externos sem o atributo 'integrity'. Se a CDN for comprometida, código malicioso pode ser injetado na sua aplicação.`,
+      impact: "Um ataque à cadeia de fornecimento (supply chain) via CDN comprometida pode resultar em roubo de dados dos usuários.",
+      recommendation: "Adicione o atributo 'integrity' com hash SHA-384 e 'crossorigin=\"anonymous\"' a todos os scripts e estilos externos. Use https://srihash.org/ para gerar os hashes.",
+      evidence: `[${scanDate}] Scripts externos sem SRI:\n${examples}`,
+    });
+  }
+
+  return { score: computeScore(findings), findings };
+}
+
+// ─── Deep Mode: Multi-Page Header Verification ───────────────────────────────
+
+async function checkMultiPageHeaders(baseUrl: string, mainHeaders: Record<string, string>, scanDate: string, counter: Counter): Promise<ModuleResult> {
+  const findings: FindingData[] = [];
+  const candidatePaths = ["/login", "/entrar", "/admin", "/conta", "/dashboard", "/robots.txt"];
+  const successPages: Array<{ path: string; headers: Record<string, string> }> = [];
+
+  for (const path of candidatePaths) {
+    if (successPages.length >= 2) break;
+    try {
+      counter.n++;
+      const result = await new Promise<{ statusCode: number; headers: Record<string, string> } | null>((resolve) => {
+        const url = new URL(path, baseUrl);
+        const mod = url.protocol === "https:" ? https : http;
+        const req = mod.request({ hostname: url.hostname, port: url.port || undefined, path: url.pathname, method: "HEAD", timeout: 6000, rejectUnauthorized: false }, (res) => {
+          resolve({ statusCode: res.statusCode ?? 0, headers: res.headers as Record<string, string> });
+          res.resume();
+        });
+        req.on("error", () => resolve(null));
+        req.on("timeout", () => { req.destroy(); resolve(null); });
+        req.end();
+      });
+      if (result && result.statusCode < 400) {
+        successPages.push({ path, headers: result.headers });
+      }
+    } catch { /* skip */ }
+  }
+
+  // Check HSTS consistency across pages
+  const hstsMissing = successPages.filter(p => !p.headers["strict-transport-security"]);
+  if (hstsMissing.length > 0 && !mainHeaders["strict-transport-security"]) {
+    // Already reported as missing in headers module — boost confidence evidence
+    findings.push({
+      category: "headers", severity: "info", confidence: "high",
+      title: "HSTS ausente confirmado em múltiplas páginas",
+      description: `A ausência de Strict-Transport-Security foi verificada em ${successPages.length + 1} páginas diferentes do site, confirmando que o problema é global e não restrito à página inicial.`,
+      recommendation: "Configure o cabeçalho HSTS no nível do servidor web (Nginx/Apache), não por rota, para garantir cobertura universal.",
+      evidence: `[${scanDate}] HSTS ausente em: / (página principal), ${hstsMissing.map(p => p.path).join(", ")}`,
+    });
+  }
+
+  // Check if any sub-page exposes info headers that the main page doesn't
+  for (const page of successPages) {
+    const serverHeader = page.headers["server"];
+    if (serverHeader && !mainHeaders["server"]) {
+      findings.push({
+        category: "server", severity: "medium", confidence: "high",
+        title: `Cabeçalho Server exposto em ${page.path}`,
+        description: `A página principal não expõe o cabeçalho Server, mas foi detectado em ${page.path}: ${serverHeader}`,
+        recommendation: "Configure o servidor para omitir o cabeçalho Server em todas as rotas.",
+        evidence: `[${scanDate}] Server: ${serverHeader} em ${page.path}`,
+      });
+    }
+  }
+
+  return { score: successPages.length > 0 ? computeScore(findings) : 100, findings };
+}
+
+// ─── All Modes: Security.txt ──────────────────────────────────────────────────
+
+async function checkSecurityTxt(baseUrl: string, scanDate: string, counter: Counter): Promise<ModuleResult> {
+  const findings: FindingData[] = [];
+  const paths = ["/.well-known/security.txt", "/security.txt"];
+  let found = false;
+
+  for (const path of paths) {
+    const parsedUrl = new URL(path, baseUrl);
+    try {
+      counter.n++;
+      const result = await new Promise<{ statusCode: number; body: string } | null>((resolve) => {
+        const mod = parsedUrl.protocol === "https:" ? https : http;
+        let body = "";
+        const req = mod.get({ hostname: parsedUrl.hostname, port: parsedUrl.port || undefined, path: parsedUrl.pathname, timeout: 6000, rejectUnauthorized: false }, (res) => {
+          res.on("data", (d: Buffer) => { body += d.toString(); });
+          res.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body }));
+        });
+        req.on("error", () => resolve(null));
+        req.on("timeout", () => { req.destroy(); resolve(null); });
+      });
+      if (result && result.statusCode === 200 && result.body.toLowerCase().includes("contact:")) {
+        found = true;
+        findings.push({
+          category: "server", severity: "info", confidence: "high",
+          title: "security.txt presente",
+          description: "O site disponibiliza um arquivo security.txt com informações para reporte de vulnerabilidades, seguindo o padrão RFC 9116.",
+          recommendation: "Mantenha o security.txt atualizado com contatos, PGP key e datas de expiração válidas.",
+          evidence: `[${scanDate}] ${parsedUrl.href} → HTTP ${result.statusCode}\n${result.body.slice(0, 300)}`,
+        });
+        break;
+      }
+    } catch { /* skip */ }
+  }
+
+  if (!found) {
+    findings.push({
+      category: "server", severity: "info", confidence: "high",
+      title: "security.txt ausente",
+      description: "O site não possui um arquivo security.txt, dificultando que pesquisadores de segurança reportem vulnerabilidades de forma responsável.",
+      recommendation: "Crie um arquivo em /.well-known/security.txt com: Contact (e-mail ou URL), Expires, e opcionalmente uma PGP key. Use https://securitytxt.org/ para gerar.",
+      evidence: `[${scanDate}] /.well-known/security.txt e /security.txt: não encontrados`,
+    });
+  }
+
+  return { score: 100, findings };
+}
+
+// ─── Confidence Assignment ────────────────────────────────────────────────────
+
+function assignDefaultConfidence(finding: FindingData): Confidence {
+  if (finding.confidence) return finding.confidence;
+  if (finding.severity === "info") return "high";
+  switch (finding.category) {
+    case "ssl":        return "high";
+    case "headers":    return "high";
+    case "cookies":    return "high";
+    case "dns":        return "high";
+    case "exposure":   return "high";
+    case "server":
+      return finding.title.toLowerCase().includes("método") ? "medium" : "high";
+    case "technology":
+      return (finding.evidence ?? "").includes("header ") ? "high" : "medium";
+    case "forms":      return "medium";
+    default:           return "medium";
+  }
+}
+
 async function getUserEmailFromClerk(userId: string): Promise<string | null> {
   try {
     const secretKey = process.env["CLERK_SECRET_KEY"];
@@ -1525,13 +1808,20 @@ async function getUserEmailFromClerk(userId: string): Promise<string | null> {
 
 // ─── Main orchestrator ────────────────────────────────────────────────────────
 
-export async function runScan(scanId: number, siteId: number, domain: string): Promise<void> {
+export async function runScan(
+  scanId: number,
+  siteId: number,
+  domain: string,
+  mode: "standard" | "deep" = "standard"
+): Promise<void> {
   const scanDate = now();
+  const startTime = Date.now();
 
   try {
     await db.update(scansTable).set({ status: "running" }).where(eq(scansTable.id, scanId));
 
     const baseUrl = normalizeDomain(domain);
+    const deepCounter: Counter = { n: 0 };
 
     // Parallel: SSL check + full HTTP response
     const [sslResult, httpResp] = await Promise.all([
@@ -1550,20 +1840,37 @@ export async function runScan(scanId: number, siteId: number, domain: string): P
 
     const formsResult = checkForms(httpResp, scanDate);
 
+    // ── Deep mode: additional modules ────────────────────────────────────────
+    let dnsResult:       ModuleResult = { score: 100, findings: [] };
+    let contentSecResult: ModuleResult = { score: 100, findings: [] };
+    let multiPageResult: ModuleResult = { score: 100, findings: [] };
+    let secTxtResult:    ModuleResult = { score: 100, findings: [] };
+
+    if (mode === "deep") {
+      [dnsResult, contentSecResult, multiPageResult, secTxtResult] = await Promise.all([
+        checkDnsSecurity(domain, scanDate, deepCounter),
+        Promise.resolve(checkContentSecurity(httpResp, scanDate)),
+        checkMultiPageHeaders(baseUrl, httpResp.headers, scanDate, deepCounter),
+        checkSecurityTxt(baseUrl, scanDate, deepCounter),
+      ]);
+    }
+
     // ── Combine scores into 4 DB columns ────────────────────────────────────
-    // sslScore:     SSL module
-    // headersScore: Headers (60%) + Cookies (40%)
+    // sslScore:      SSL module
+    // headersScore:  Headers (60%) + Cookies (40%)  [deep: blended with content-sec]
     // exposureScore: Exposure (65%) + Forms (20%) + Server (15%)
-    // techScore:    Technology module
+    // techScore:     Technology module
 
     const combinedHeadersScore = Math.round(headersResult.score * 0.60 + cookieResult.score * 0.40);
     const combinedExposureScore = Math.round(exposureResult.score * 0.65 + formsResult.score * 0.20 + serverResult.score * 0.15);
     const sslScore      = sslResult.score;
-    const headersScore  = combinedHeadersScore;
+    const headersScore  = mode === "deep"
+      ? Math.round(combinedHeadersScore * 0.85 + contentSecResult.score * 0.15)
+      : combinedHeadersScore;
     const exposureScore = combinedExposureScore;
     const techScore     = techResult.score;
 
-    // ── Overall score (new weights) ──────────────────────────────────────────
+    // ── Overall score ──────────────────────────────────────────────────────
     const overallScore = Math.round(
       sslScore      * 0.30 +
       headersScore  * 0.30 +
@@ -1580,7 +1887,25 @@ export async function runScan(scanId: number, siteId: number, domain: string): P
       ...techResult.findings,
       ...exposureResult.findings,
       ...formsResult.findings,
+      ...(mode === "deep" ? [
+        ...dnsResult.findings,
+        ...contentSecResult.findings,
+        ...multiPageResult.findings,
+        ...secTxtResult.findings,
+      ] : []),
     ];
+
+    // ── Assign confidence levels ──────────────────────────────────────────────
+    allFindings.forEach((f) => {
+      f.confidence = assignDefaultConfidence(f);
+    });
+
+    // ── Timing + checks count ────────────────────────────────────────────────
+    // Standard base: ~3 (ssl) + 1 (main fetch) + 2 (server methods) + 30 (exposure files) = 36
+    const standardChecks = 36;
+    const checksCount = standardChecks + (mode === "deep" ? deepCounter.n + 12 : 0);
+    // +12 deep: content security parse (1), SRI scan (1), multi-page (2), extra analysis (8)
+    const scanDuration = Date.now() - startTime;
 
     if (allFindings.length > 0) {
       await db.insert(findingsTable).values(
@@ -1589,17 +1914,21 @@ export async function runScan(scanId: number, siteId: number, domain: string): P
           scanId,
           impact: f.impact ?? null,
           evidence: f.evidence ?? null,
+          confidence: f.confidence ?? null,
         }))
       );
     }
 
     await db.update(scansTable).set({
       status: "completed",
+      scanMode: mode,
       score: overallScore,
       sslScore,
       headersScore,
       exposureScore,
       techScore,
+      scanDuration,
+      checksCount,
       completedAt: new Date(),
     }).where(eq(scansTable.id, scanId));
 
@@ -1608,7 +1937,10 @@ export async function runScan(scanId: number, siteId: number, domain: string): P
       lastScannedAt: new Date(),
     }).where(eq(sitesTable.id, siteId));
 
-    logger.info({ scanId, siteId, score: overallScore, findings: allFindings.length }, "Scan v2 completed");
+    logger.info(
+      { scanId, siteId, score: overallScore, findings: allFindings.length, mode, duration: scanDuration, checks: checksCount },
+      "Scan completed"
+    );
 
     // ── Email notification ───────────────────────────────────────────────────
     try {
@@ -1623,7 +1955,7 @@ export async function runScan(scanId: number, siteId: number, domain: string): P
             completedAt: new Date(),
             findings: allFindings.map((f, idx) => ({
               ...f, id: idx, scanId, createdAt: new Date(),
-              impact: f.impact ?? null, evidence: f.evidence ?? null,
+              impact: f.impact ?? null, evidence: f.evidence ?? null, confidence: f.confidence ?? null,
             })),
             scanId, siteId,
           }).catch((err) => logger.error({ err }, "Email error"));

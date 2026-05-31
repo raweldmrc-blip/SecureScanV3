@@ -5,12 +5,14 @@
  * SecureScan API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ScanScanMode } from './scanScanMode';
 import type { ScanStatus } from './scanStatus';
 
 export interface Scan {
   id: number;
   siteId: number;
   status: ScanStatus;
+  scanMode: ScanScanMode;
   /** @nullable */
   score?: number | null;
   /** @nullable */
@@ -21,6 +23,10 @@ export interface Scan {
   exposureScore?: number | null;
   /** @nullable */
   techScore?: number | null;
+  /** @nullable */
+  scanDuration?: number | null;
+  /** @nullable */
+  checksCount?: number | null;
   createdAt: string;
   /** @nullable */
   completedAt?: string | null;

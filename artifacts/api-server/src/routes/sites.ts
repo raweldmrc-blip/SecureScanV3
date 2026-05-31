@@ -190,13 +190,16 @@ router.post("/sites/:siteId/scans/trigger", requireAuth, async (req, res) => {
       return;
     }
 
+    const mode = (req.body as { mode?: string } | undefined)?.mode === "deep" ? "deep" : "standard";
+
     const [scan] = await db.insert(scansTable).values({
       siteId,
       status: "pending",
+      scanMode: mode,
     }).returning();
 
     // Run scan asynchronously (fire-and-forget)
-    runScan(scan.id, siteId, site.domain).catch((err) => {
+    runScan(scan.id, siteId, site.domain, mode).catch((err) => {
       req.log.error({ err, scanId: scan.id }, "Background scan failed");
     });
 

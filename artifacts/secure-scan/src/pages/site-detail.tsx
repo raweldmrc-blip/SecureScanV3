@@ -5,6 +5,7 @@ import {
   Shield, ShieldAlert, ArrowLeft, RefreshCw, Lock, Globe, FileCode,
   Server, Loader2, CheckCircle2, XCircle, FileDown, Clock,
   ToggleLeft, ToggleRight, Cookie, FileText, Settings, ChevronDown, ChevronRight, Info,
+  Zap, Timer, Activity, Network,
 } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -31,13 +32,41 @@ import {
 
 const INTERVAL_LABELS: Record<number, string> = { 6: "6h", 12: "12h", 24: "24h", 48: "48h", 168: "7d" };
 
-function ScanRunningBanner() {
+function ScanRunningBanner({ isDeep }: { isDeep: boolean }) {
+  if (isDeep) {
+    return (
+      <div className="flex items-center gap-3 rounded-lg border border-purple-200 bg-purple-50 px-4 py-3 text-sm text-purple-800">
+        <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-semibold flex items-center gap-1.5">
+            <Zap className="h-3.5 w-3.5" /> Deep Scan Máximo em andamento
+          </span>
+          <span className="text-purple-600">— Análise aprofundada: DNS, múltiplas páginas, conteúdo misto e SRI. Pode demorar mais tempo.</span>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
       <Loader2 className="h-4 w-4 animate-spin shrink-0" />
       <span className="font-medium">Análise em andamento</span>
       <span className="text-blue-600">— Os resultados serão atualizados automaticamente.</span>
     </div>
+  );
+}
+
+function ConfidenceBadge({ confidence }: { confidence?: string | null }) {
+  if (!confidence) return null;
+  const map: Record<string, { label: string; cls: string }> = {
+    high:   { label: "Alta Conf.", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+    medium: { label: "Média Conf.", cls: "bg-amber-50 text-amber-700 border-amber-200" },
+    low:    { label: "Baixa Conf.", cls: "bg-slate-50 text-slate-500 border-slate-200" },
+  };
+  const { label, cls } = map[confidence] ?? { label: confidence, cls: "bg-slate-50 text-slate-500 border-slate-200" };
+  return (
+    <span className={`shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded border ${cls}`}>
+      {label}
+    </span>
   );
 }
 
@@ -60,6 +89,7 @@ function getCategoryIcon(cat: string) {
     case "technology":  return <Settings className="h-4 w-4" />;
     case "server":      return <Server className="h-4 w-4" />;
     case "forms":       return <FileText className="h-4 w-4" />;
+    case "dns":         return <Network className="h-4 w-4" />;
     default:            return <ShieldAlert className="h-4 w-4" />;
   }
 }
@@ -68,7 +98,8 @@ function getCategoryIcon(cat: string) {
 function FindingCard({ finding }: {
   finding: {
     id: number; category: string; severity: string; title: string;
-    description: string; impact?: string | null; recommendation: string; evidence?: string | null;
+    description: string; impact?: string | null; recommendation: string;
+    evidence?: string | null; confidence?: string | null;
   };
 }) {
   const [expanded, setExpanded] = useState(finding.severity === "critical" || finding.severity === "high");
@@ -89,6 +120,7 @@ function FindingCard({ finding }: {
             {getCategoryIcon(finding.category)}
             <span className="hidden sm:inline">{CATEGORY_LABELS[finding.category] ?? finding.category}</span>
           </div>
+          <ConfidenceBadge confidence={finding.confidence} />
           <span className="font-semibold text-sm text-foreground truncate">{finding.title}</span>
         </div>
         <div className="shrink-0 text-muted-foreground">
@@ -199,11 +231,13 @@ export default function SiteDetailPage() {
     }
   }, [latestScanDetail?.status, siteId, queryClient]);
 
+  const [selectedMode, setSelectedMode] = useState<"standard" | "deep">("standard");
   const triggerScan = useTriggerScan();
   const updateSite = useUpdateSite();
 
-  const handleTriggerScan = () => {
-    triggerScan.mutate({ siteId }, {
+  const handleTriggerScan = (mode: "standard" | "deep" = "standard") => {
+    setSelectedMode(mode);
+    triggerScan.mutate({ siteId, data: { mode } }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListSiteScansQueryKey(siteId) });
         queryClient.invalidateQueries({ queryKey: getGetSiteQueryKey(siteId) });
@@ -325,22 +359,70 @@ export default function SiteDetailPage() {
               )}
             </button>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
             {canDownloadPdf && (
               <Button variant="outline" size="sm" onClick={handleDownloadPdf} disabled={isDownloading}>
                 {isDownloading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <FileDown className="h-4 w-4 mr-2" />}
                 {isDownloading ? "Gerando..." : "Baixar PDF"}
               </Button>
             )}
-            <Button onClick={handleTriggerScan} disabled={triggerScan.isPending || isRunning}>
-              {isRunning ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-              {isRunning ? "Analisando..." : "Analisar Agora"}
-            </Button>
+            {isRunning ? (
+              <Button disabled className="gap-2 min-w-[140px]">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                {latestScan?.scanMode === "deep" ? "Deep Scan..." : "Analisando..."}
+              </Button>
+            ) : (
+              <div className="flex rounded-md overflow-hidden shadow-sm border border-primary">
+                <Button
+                  onClick={() => handleTriggerScan("standard")}
+                  disabled={triggerScan.isPending}
+                  className="rounded-none rounded-l-md border-r border-white/20 gap-2 px-4"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  Analisar
+                </Button>
+                <Button
+                  onClick={() => handleTriggerScan("deep")}
+                  disabled={triggerScan.isPending}
+                  title="Deep Scan Máximo — análise mais aprofundada: DNS, múltiplas páginas, conteúdo misto e SRI"
+                  className="rounded-none rounded-r-md gap-1.5 px-3 bg-purple-600 hover:bg-purple-700"
+                >
+                  <Zap className="h-4 w-4" />
+                  <span className="text-xs font-semibold">Deep</span>
+                </Button>
+              </div>
+            )}
           </div>
         </div>
 
         {/* Running banner */}
-        {isRunning && <ScanRunningBanner />}
+        {isRunning && <ScanRunningBanner isDeep={latestScan?.scanMode === "deep"} />}
+
+        {/* Scan stats row — shown after completion */}
+        {latestScan?.status === "completed" && (latestScan.checksCount != null || latestScan.scanMode === "deep" || latestScan.scanDuration != null) && (
+          <div className="flex items-center gap-3 flex-wrap text-xs text-muted-foreground bg-muted/40 rounded-lg px-4 py-2.5">
+            {latestScan.scanMode === "deep" && (
+              <span className="flex items-center gap-1.5 font-semibold text-purple-700 bg-purple-50 border border-purple-200 rounded-full px-2.5 py-0.5">
+                <Zap className="h-3 w-3" />
+                Deep Scan Máximo
+              </span>
+            )}
+            {latestScan.checksCount != null && (
+              <span className="flex items-center gap-1.5">
+                <Activity className="h-3.5 w-3.5 shrink-0" />
+                {latestScan.checksCount} verificações realizadas
+              </span>
+            )}
+            {latestScan.scanDuration != null && latestScan.scanDuration > 0 && (
+              <span className="flex items-center gap-1.5">
+                <Timer className="h-3.5 w-3.5 shrink-0" />
+                {latestScan.scanDuration >= 1000
+                  ? `${(latestScan.scanDuration / 1000).toFixed(1)}s de análise`
+                  : `${latestScan.scanDuration}ms`}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Score + Categories grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -487,7 +569,12 @@ export default function SiteDetailPage() {
                       {format(new Date(scan.createdAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
                     </span>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2">
+                    {scan.scanMode === "deep" && (
+                      <span className="flex items-center gap-1 text-[10px] font-semibold text-purple-600 bg-purple-50 border border-purple-200 rounded-full px-2 py-0.5">
+                        <Zap className="h-2.5 w-2.5" /> Deep
+                      </span>
+                    )}
                     {scan.score != null && (
                       <span className={`font-bold ${getScoreColor(scan.score)}`}>{scan.score}</span>
                     )}
@@ -552,8 +639,12 @@ export default function SiteDetailPage() {
 
           {isScanDetailLoading && isRunning ? (
             <Card className="p-12 text-center flex flex-col items-center justify-center">
-              <Loader2 className="h-10 w-10 text-primary animate-spin mb-4" />
-              <p className="text-muted-foreground">Analisando seu site com 7 módulos de segurança...</p>
+              <Loader2 className={`h-10 w-10 animate-spin mb-4 ${latestScan?.scanMode === "deep" ? "text-purple-500" : "text-primary"}`} />
+              <p className="text-muted-foreground">
+                {latestScan?.scanMode === "deep"
+                  ? "Deep Scan em andamento — analisando DNS, múltiplas páginas, conteúdo misto e SRI..."
+                  : "Analisando seu site com 7 módulos de segurança..."}
+              </p>
             </Card>
           ) : !latestScanId ? (
             <Card className="p-12 text-center flex flex-col items-center justify-center border-dashed">
