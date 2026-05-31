@@ -162,7 +162,7 @@ export const GetScanResponse = zod.object({
   "findings": zod.array(zod.object({
   "id": zod.number(),
   "scanId": zod.number(),
-  "category": zod.enum(['ssl', 'headers', 'exposure', 'technology', 'forms', 'permissions']),
+  "category": zod.enum(['ssl', 'headers', 'cookies', 'exposure', 'technology', 'server', 'forms', 'permissions']),
   "severity": zod.enum(['critical', 'high', 'medium', 'low', 'info']),
   "title": zod.string(),
   "description": zod.string(),

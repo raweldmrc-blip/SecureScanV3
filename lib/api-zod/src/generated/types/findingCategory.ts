@@ -12,8 +12,10 @@ export type FindingCategory = typeof FindingCategory[keyof typeof FindingCategor
 export const FindingCategory = {
   ssl: 'ssl',
   headers: 'headers',
+  cookies: 'cookies',
   exposure: 'exposure',
   technology: 'technology',
+  server: 'server',
   forms: 'forms',
   permissions: 'permissions',
 } as const;

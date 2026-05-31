@@ -398,7 +398,7 @@ components:
           type: integer
         category:
           type: string
-          enum: [ssl, headers, exposure, technology, forms, permissions]
+          enum: [ssl, headers, cookies, exposure, technology, server, forms, permissions]
         severity:
           type: string
           enum: [critical, high, medium, low, info]
